@@ -25,8 +25,7 @@ The first half will deliver:
 - Short-lived credentials renewed before expiry while the person's Channel i status remains valid. The issuer renewal task will issue a fresh credential for each enrolled, active device, bound to that device's public key; credentials will not be copied between devices. Each wallet will securely fetch its own renewed credential through the authenticated issuer API during background sync and catch up when the app resumes. A push, if used, will only signal that an update is available; credentials will never be sent in push payloads. Renewal stops when the person is no longer eligible or the device is revoked.
 - A configurable seeded data source mirroring the relevant Channel i kernel models.
 - Wallet credential cards and status, a per-presentation consent screen with a toggle per field, verifier presets, and a holder confirmation step.
-- A presentation QR containing the credential, selected disclosures, and a device-key proof with current time; the QR will rotate every 30 seconds.
-- QR payload size measurement and reporting, targeting a payload that a normal phone camera reads in under a second.
+- A presentation QR containing the credential, selected disclosures, and a device-key proof with current time. Its refresh interval will be configurable through app environment/build configuration (`QR_REFRESH_INTERVAL_SECONDS`), set to 30 seconds initially, and easy to change.
 - Biometric or device-PIN protection before presentation, screenshot blocking on the presentation screen, and suppression of credential data in notifications and app-switcher previews.
 - A local sharing history recording when, which credential, which fields, and which verifier when known.
 
@@ -96,6 +95,20 @@ Sources:
 - **Database:** PostgreSQL 15 or later. The backend will store as little personal data as possible and will not retain a copy of every credential's claims longer than necessary.
 - **Background work:** Celery with Redis for Status List regeneration/signing, credential renewal, and processing synced entry logs.
 - **Cryptography:** use established libraries, not custom primitives. Credentials use **SD-JWT** selective disclosure with SHA-256 and a fresh random salt of at least 128 bits per claim. **ES256** signs issuer credentials and holder key-binding proofs; the non-exportable P-256 holder key is generated in Android Keystore or Apple Secure Enclave. P-256 is supported by both platforms, though Android hardware backing varies by device ([Android](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec), [Apple](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave)). Issuer keys are published through JWKS and rotated; revocation uses a signed, compressed Token Status List. A SHA-256 hash of the original profile-image bytes supports offline photo matching.
+- **QR capacity and scan speed:** presentations must fit in a QR code that a normal phone camera can scan in under one second. Measure and document presentation payload sizes, and keep them within this target.
 - **Interoperability and review:** publish a sample credential, disclosures, and presentation as test vectors. `credential_core` verification tests will use these vectors.
+
+## 6. System constraints
+
+- **Offline replay detection:** each verifier keeps its own local record of accepted presentation nonces and rejects a nonce it has already seen. While gatekeeper devices are offline, they cannot share replay records; the same still-fresh QR could therefore be accepted once by more than one device. The short proof-freshness window limits this exposure, and replay records can be synchronized when devices reconnect.
+- **Offline revocation freshness:** while offline, a verifier can only check its cached signed Status List and cannot learn about revocations made after its last sync. It must show the cached list's age and apply a maximum-age policy; the age threshold and whether stale data causes rejection or a warning must be decided during development.
+- **Photo-byte consistency:** the issuer and verifier must hash exactly the same original image bytes. A changed image or a resized/re-encoded copy produces a different hash even if it looks identical, so the verifier must cache the matching original bytes and keep prior photo versions while unexpired credentials refer to them.
+
+## 7. Decisions to make during development
+
+- Validate the derived OAuth response paths against an actual approved OAuth response; the docs and existing model paths do not establish every requested field path.
+- Determine the complete role catalog and how to handle people with multiple roles.
+- Configure a stable, application-level Digi Pravesh verifier identifier as `VERIFIER_AUDIENCE`, shared by wallet and verifier builds and across amenities. Its exact string will be selected when the official deployment domain or identifier is known. Amenity policies separately determine the claims needed and whether entry is allowed. The format draft omits a separate `vct` identifier; the verifier uses the role claim and the claims required by its amenity policy to interpret the presentation. Residence policy must check for residence claims because a resident may also have the Student role.
+- Set the maximum acceptable age for cached Status Lists and decide whether stale data blocks verification or produces a warning.
 
 
