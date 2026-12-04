@@ -19,7 +19,7 @@ The issuer-signed JWT contains:
 | `_sd_alg` | Sets the disclosure digest algorithm to `sha-256`. |
 | `_sd` | Contains the issuer-signed digests for selectively disclosable claims. |
 
-The JOSE header uses `alg: ES256` and the issuer signing key's `kid`. This project does not add a separate `vct` credential-type identifier. The verifier interprets a presentation using the disclosed role and the claims requested by the amenity policy. A Residence credential may belong to someone whose role is Student, so role alone does not distinguish those cases; the policy also checks for requested residence claims, such as `hostel_name`.
+The JOSE header uses `alg: ES256` and the issuer signing key's `kid`. AWS KMS returns ECDSA signatures as DER, while JWS ES256 requires a 64-byte `R || S` signature; the issuer must use a maintained JOSE library/adapter for this encoding. This project does not add a separate `vct` credential-type identifier. The verifier interprets a presentation using the disclosed role and the claims requested by the amenity policy. A Residence credential may belong to someone whose role is Student, so role alone does not distinguish those cases; the policy also checks for requested residence claims, such as `hostel_name`.
 
 ### 1.2 Selectively disclosed claims
 
