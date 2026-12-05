@@ -21,6 +21,8 @@ The issuer-signed JWT contains:
 
 The JOSE header uses `alg: ES256` and the issuer signing key's `kid`. AWS KMS returns ECDSA signatures as DER, while JWS ES256 requires a 64-byte `R || S` signature; the issuer must use a maintained JOSE library/adapter for this encoding. This project does not add a separate `vct` credential-type identifier. The verifier interprets a presentation using the disclosed role and the claims requested by the amenity policy. A Residence credential may belong to someone whose role is Student, so role alone does not distinguish those cases; the policy also checks for requested residence claims, such as `hostel_name`.
 
+For storage, each credential keeps its assigned status-list index, while the database stores a `CredentialRevocation` row only after that credential is revoked. The published compressed bitstring still contains a slot for every credential: `0` means unrevoked and `1` means revoked. The verifier checks the credential's index in that bitstring.
+
 ### 1.2 Selectively disclosed claims
 
 Each claim listed below is a separate SD-JWT disclosure, so the holder can reveal only the claims requested by the amenity policy and confirmed on the consent screen. Each disclosure uses a fresh cryptographically secure random salt of at least 128 bits and a SHA-256 digest. Credential validity is represented by the always-visible `iat` and `exp` metadata above.
