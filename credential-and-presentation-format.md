@@ -52,13 +52,12 @@ The Key Binding JWT contains:
 | Claim | Purpose |
 |---|---|
 | `sd_hash` | Binds the holder signature to this exact issuer JWT and selected disclosures. |
-| `nonce` | A fresh, random, per-presentation identifier required by SD-JWT+KB. It distinguishes generated proofs and lets a verifier reject the same proof if scanned again; it is not the time value. |
 | `aud` | Identifies the intended verifier application. Its value comes from the shared `VERIFIER_AUDIENCE` environment/build setting and is the same for all Digi Pravesh gatekeepers; amenity-specific access is handled by the verifier's policy. |
-| `iat` | Records the QR/proof generation time. The verifier uses this timestamp for the 30-second freshness check, with the stated clock-skew allowance. |
+| `iat` | Records the QR/proof generation time. The verifier uses this timestamp to enforce the 30-second validity window, with the stated clock-skew allowance. |
 
-The verifier checks the Key Binding JWT signature using `cnf.jwk` from the credential, verifies `sd_hash`, checks the audience and nonce, and enforces freshness. The wallet sets `iat` to the time it generates the QR and creates a fresh random `nonce` for each proof. The QR refresh interval is read from app environment/build configuration as `QR_REFRESH_INTERVAL_SECONDS`, set to 30 seconds initially, and can be changed without changing the presentation format. The verifier keeps a local cache of recently used nonces to reject an identical presentation scanned again on that device.
+The wallet sets `iat` when it generates the QR. The verifier checks the Key Binding JWT signature using `cnf.jwk` from the issuer-verified credential, verifies `sd_hash` and the audience, and enforces the 30-second validity window using `iat`. There is no nonce or nonce replay tracking in this flow. The wallet QR refresh interval is read from app environment/build configuration as `QR_REFRESH_INTERVAL_SECONDS`, set to 30 seconds initially. QR generation and scanning are app-level responsibilities; `credential_core` handles presentation construction and verification data.
 
-For the time-based MVP, the proposed freshness rule is to accept proofs no more than 30 seconds old, with up to 30 seconds of future clock skew. This rejects a two-minute-old screenshot. It does not prevent a copied QR from being replayed on another offline verifier within the short acceptance window; challenge-response is the assignment's later brownie feature.
+For the time-based MVP, the proposed freshness rule is to accept proofs no more than 30 seconds old, with up to 30 seconds of future clock skew. This rejects an old screenshot after its validity window. A copied QR may be presented again during the short acceptance window; preventing that would require a separate challenge-response flow.
 
 ## 3. Verification order
 
@@ -67,6 +66,6 @@ Digi Pravesh 2.0 will apply the assignment's checks in this order:
 1. Verify the issuer signature using the credential's `kid` and a trusted cached JWKS.
 2. Verify each revealed disclosure against its signed digest.
 3. Verify the holder Key Binding JWT using the public key in `cnf.jwk` and verify `sd_hash`.
-4. Check audience, nonce reuse, proof freshness, and credential expiry.
+4. Check audience, proof freshness, and credential expiry.
 5. Check the credential's status index against a valid signed, cached Token Status List.
 6. Apply the amenity policy and continue to the appropriate entry or visitor flow.
