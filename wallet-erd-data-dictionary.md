@@ -61,12 +61,15 @@ Stores issuer and lifecycle metadata for a credential held by a person and bound
 | `person_id` | FK → Person | Credential holder. |
 | `holder_key_enrollment_id` | FK → HolderKeyEnrollment | Holder-key enrollment to which the credential is bound. |
 | `issuer_kid` | FK → IssuerSigningKey | Issuer key ID that signed the credential. |
-| `credential_type` | — | Category of credential, such as student, staff, or residence. |
+| `credential_type` | — | Category of credential: student, facultyStaff, or residence. |
+| `slot` | — | Which of the person's credentials this is: `student`, `residence`, or `facultyStaff:<role>` (a person with two staff roles has two). Renewal and change detection work per slot. |
 | `jti` | AK | Unique identifier for the issued credential. |
 | `issued_at` | — | Time the credential was issued. |
-| `expires_at` | — | Time after which the credential is no longer valid. |
+| `expires_at` | — | Time after which the credential is no longer valid (30 days after issuance). |
 | `status_list_id` | FK → StatusList | Status list containing this credential’s status bit. |
-| `status_list_index` | — | This credential’s bit position in that status list; unique together with `status_list_id`. |
+| `status_list_index` | — | This credential’s randomly chosen bit position in that status list. |
+| `slot_released` | — | Set 7 days after the credential expires, when its status-list slot may be reused. |
+| `claims_mac` | — | HMAC-SHA256 of the slot and its claims under a server key. It detects changed data without storing any claim value. |
 
 ## IssuerSigningKey
 
@@ -93,6 +96,7 @@ Represents a published credential revocation list.
 |---|---|---|
 | `id` | PK | Internal identifier for the status-list record. |
 | `uri` | AK | Unique URI verifiers use to retrieve the status list. |
+| `size` | — | Number of one-bit slots: 1,048,576 (2^20). One list serves the whole campus; see the capacity section of the credential format document. |
 | `issuer_kid` | FK → IssuerSigningKey | Issuer key associated with the status list. |
 | `version` | — | Monotonically increasing list version. |
 | `compressed_bitstring` | — | Signed list of status bits; each credential has a slot, with `0` for not revoked and `1` for revoked. |
@@ -108,6 +112,8 @@ Stores a row only when a credential has been revoked; unrevoked credentials have
 |---|---|---|
 | `credential_id` | PK, FK → Credential | Credential being revoked; its primary-key status permits at most one revocation row per credential. |
 | `revoked_at` | — | Time the credential was revoked. |
+| `reason` | — | `admin`, `data_changed`, `no_longer_eligible`, or `device_revoked`. |
+| `revoked_by` | — | Who revoked it: `system` or the admin's account. |
 
 The database stores status-list positions on `Credential` and stores rows in `CredentialRevocation` only for revoked credentials. The published signed bitstring still has a slot for every credential, because verifiers check the credential’s index against the list.
 
@@ -116,7 +122,7 @@ The database stores status-list positions on `Credential` and stores rows in `Cr
 - Enforce at most one active `HolderKeyEnrollment` per `Person`, while allowing revoked enrollments to remain for history.
 - Enforce uniqueness of `HolderKeyEnrollment.key_thumbprint` across all enrollments, so one device key can never be enrolled twice or to two people.
 - Enforce uniqueness of `WalletSession.token_hash`.
-- Enforce uniqueness of (`status_list_id`, `status_list_index`) on `Credential` so two credentials cannot share a bit position in the same status list.
+- Enforce uniqueness of (`status_list_id`, `status_list_index`) on `Credential` among credentials whose slot is not released, so two credentials never hold the same bit position at the same time while a released slot can be reused.
 - Confirm Omniport’s `userId` uniqueness and stability before finalizing the `channel_i_subject` field name and constraint.
 
 ## Sign-in and sessions

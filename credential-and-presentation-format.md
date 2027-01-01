@@ -83,6 +83,35 @@ The issuer publishes each Status List as a signed JWT following the IETF Token S
 
 This profile omits the optional `exp` claim. A verifier treats a list as stale once more than 24 hours have passed since its `iat`, or more than 24 hours since the verifier downloaded it, whichever comes first. The issuer therefore re-signs the list at least every hour, even when nothing has been revoked; otherwise every verifier fails closed after 24 hours.
 
+#### Status List capacity: one list is enough
+
+The issuer uses a **single Status List of 2^20 = 1,048,576 slots**. Each new credential receives a uniformly random free slot and holds it from issuance until 7 days after the credential expires; the slot is then released and may be reused, with its bit reset to `0`. A revoked credential keeps its slot (bit `1`) for that whole period, so verifiers keep rejecting it until it has expired anyway.
+
+**How many slots can be held at once (worst case).** A credential lives 30 days and is renewed 7 days before expiry, so a new one is issued about every 23 days while the previous one still holds its slot for 30 + 7 = 37 days. One credential slot of a person (such as their Student credential) therefore holds at most 2 Status List slots at a time, plus one more for each data change within that period. With deliberately generous assumptions for IIT Roorkee:
+
+| Assumption | Value |
+|---|---|
+| People with credentials (well above the real campus population) | 20,000 |
+| Credentials per person (the maximum: FacultyMember + NonTeachingStaff + Residence; most people have 1–2) | 3 |
+| Slots held per credential during a renewal overlap | 2 |
+| Extra slots from a campus-wide data change, such as every room changing at semester start | +20,000 |
+| **Slots held at the worst moment** | **20,000 × 3 × 2 + 20,000 = 140,000** |
+| **Fill of one 2^20 list** | **about 13%** |
+
+Even 100,000 people under the same worst-case assumptions (100,000 × 3 × 2 + 100,000 = 700,000 slots) would fill only about 67%.
+
+**Why a long list costs almost nothing.** The download size depends on how many bits are `1` (revoked credentials still holding a slot, typically hundreds to a few thousand), not on the list's length, because long runs of zeros compress to almost nothing. Measured with zlib, the compression the Token Status List uses:
+
+| List size | Uncompressed | Compressed, 0 revoked | 1,000 revoked | 5,000 revoked | 20,000 revoked |
+|---|---|---|---|---|---|
+| 131,072 | 16 KB | 0.0 KB | 1.5 KB | 4.9 KB | 11.1 KB |
+| **1,048,576** | 128 KB | 0.1 KB | 2.2 KB | 7.9 KB | 23.4 KB |
+| 4,194,304 | 512 KB | 0.5 KB | 2.9 KB | 10.2 KB | 31.2 KB |
+
+So verifiers download a few kilobytes and hold 128 KB in memory once it is decompressed. The longer list also improves privacy: random indexes spread over a million slots reveal nothing about how many credentials exist or in what order they were issued.
+
+**Safety nets.** The issuer logs a warning above 50% fill, and the admin shows each list's fill level. If a list ever passed 80% fill (which these figures show should not happen), the issuer would start a second list with its own URI and verifiers would cache both. The database enforces that no two credentials hold the same slot at the same time.
+
 ## 2. Presentation format
 
 The wallet presents an **SD-JWT+KB**: the issuer-signed JWT, only the holder-selected disclosures, and a Key Binding JWT signed by the device's non-exportable P-256 private key.
