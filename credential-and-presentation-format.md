@@ -135,3 +135,18 @@ Measured presentation sizes, in UTF-8 bytes before QR encoding:
 | Student, all claims | all 7 | 1,920 |
 
 The issuer-signed JWT always carries one digest for every claim in the credential, so even a one-claim presentation includes about 1.4 KB. Scan speed on real phones still has to be measured against the under-one-second target.
+
+## 5. Device enrolment proof
+
+Before credentials can be bound to a phone, the wallet enrols its device key with a self-signed proof of possession:
+
+| Part | Contents |
+|---|---|
+| Header | `{"typ": "enrol+jwt", "alg": "ES256", "jwk": <device public key: kty, crv, x, y>}` |
+| `aud` | The issuer identifier. |
+| `nonce` | The single-use challenge from `POST /api/devices/challenge`, tied to the wallet session. |
+| `iat` | Time the proof was made. |
+
+The proof is signed by the key in its header, inside the Android Keystore or Secure Enclave. The issuer accepts it only if the header key is a public P-256 key, the signature verifies with it, `aud` is this issuer, the nonce is the session's current challenge (which every attempt uses up), and `iat` is within 5 minutes of the server's time. `credential_core`'s `EnrolmentProofBuilder` builds the proof.
+
+On Android the wallet generates the key with the same nonce's ASCII bytes as its attestation challenge and sends the Keystore's certificate chain with the proof, so the attestation is tied to this enrolment. The test vectors include a valid proof and invalid ones (`enrolment/`), each with the rejection reason the issuer must report. Full request and error details are in the implementation repository's `backend/API.md`.
