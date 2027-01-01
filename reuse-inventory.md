@@ -26,7 +26,7 @@ The Flutter repository's `main` branch is the app baseline. For the backend, thi
 
 ### Add
 
-- Presentation verification: issuer signature and `kid`, SD-JWT disclosure hashes, holder key-binding proof and `sd_hash`, `aud`, `iat` freshness, credential expiry, replay detection, and Status List state.
+- Presentation verification: issuer signature and `kid`, SD-JWT disclosure hashes, holder key-binding proof and `sd_hash`, `aud`, `iat` freshness (which rejects replayed QRs), credential expiry, and Status List state.
 - Offline cache and synchronization for trusted issuer keys, emergency revoked-key updates, Status Lists, amenity policies, and queued visit events. Apply the configured freshness rules and fail-closed behavior from the proposal.
 - A clear verification result that names the failure reason and reveals only the minimum claims needed by the relevant gate flow.
 - Device registration/sync acknowledgement for issuer-key rollover and emergency updates; identify the active verifier device to the backend.
@@ -52,7 +52,7 @@ The Flutter repository's `main` branch is the app baseline. For the backend, thi
 - Replace free-text amenity strings with a proper amenity model/foreign key as identified in `learn/old.md`; preserve stable amenity identifiers for policy and `aud` configuration.
 - Preserve the verifier staff sign-in sequence: use Channel i OAuth to authenticate, map the returned identity to DigiPravesh `Person`, check the person's amenity-scoped Admin or Gatekeeper assignment, then issue a separate DigiPravesh app-session token for later API requests. Keep wallet-holder OAuth enrollment separate from verifier staff authorization. Replace the current WebView flow with the approved system-browser OAuth flow while preserving this authentication/authorization sequence.
 - Harden the existing gatekeeper/admin app-token lifecycle: issue revocable DigiPravesh sessions tied to the authorized amenity membership, with `expires_at` set exactly 12 hours after creation and no inactivity timeout; store only a token hash on the server and keep the returned token in Flutter secure storage. A fresh sign-in creates a new session token. On each request, validate the app session and confirm the membership is still active and authorized for that action. Do not use the Channel i OAuth access token as the verifier API bearer token.
-- Update `user_details.py` mapping for credential issuance. Its current single `user_type` result (UG/PG/Staff) and exception-driven attribute access do not resolve the agreed Student, Faculty/Staff, and Residence credentials or multi-role rules. Keep role taxonomy and multi-role handling as a development-time decision.
+- Update `user_details.py` mapping for credential issuance. Its current single `user_type` result (UG/PG/Staff) and exception-driven attribute access do not resolve the agreed Student, Faculty/Staff, and Residence credentials or multi-role rules. Multi-role handling is decided in the proposal: each eligible role gives its own credential, including two Faculty/Staff credentials for a person who is both FacultyMember and NonTeachingStaff.
 
 ### Add
 
@@ -77,7 +77,7 @@ The Flutter repository's `main` branch is the app baseline. For the backend, thi
 ## 4. Items to confirm while implementing
 
 - Final OAuth response fields and exact paths, particularly the derived fields documented in the proposal; validate against an approved OAuth response.
-- The complete Omniport role catalog and how one person with multiple roles qualifies for credential types.
+- The complete Omniport role catalog and its active-status values (multi-role handling itself is decided in the proposal).
 - Exact offline event payload, verifier-device authentication, duplicate handling, and conflict behavior when several devices record visit changes offline.
 - The minimum visit/log fields that must remain for current admin reports and CSV exports.
 - Whether amenity policies and verifier audience values are configured in the backend, build environment, or both, and how the active policy reaches offline devices.

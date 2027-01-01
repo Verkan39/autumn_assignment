@@ -78,7 +78,7 @@ Represents a registered phone or tablet running DigiPravesh verification for an 
 | `id` | PK | Internal identifier for the verifier device registration. |
 | `amenity_id` | FK → Amenity | Amenity where this verifier device is registered. |
 | `registered_by_person_id` | FK → Person | Person who registered the device, if known. |
-| `device_thumbprint` | AK | Unique fingerprint identifying the verifier device key. |
+| `device_thumbprint` | AK | Unique RFC 7638 thumbprint identifying the verifier device key. |
 | `status` | — | Whether the verifier device is active, disabled, or revoked. |
 | `last_sync_at` | — | Time the device last synchronized its verifier data. |
 | `last_jwks_ack_kid` | — | Issuer key ID most recently acknowledged by this verifier. |
@@ -93,7 +93,7 @@ Records an entry visit at an amenity, including optional external holder and hos
 |---|---|---|
 | `id` | PK | Internal identifier for the visit. |
 | `amenity_id` | FK → Amenity | Amenity where the visit occurs. |
-| `holder_subject_ref` | — | Optional external reference for the presented holder; it is not a Wallet database foreign key. |
+| `holder_subject_ref` | — | Optional external reference for the presented holder, derived only from claims the amenity policy requires; it is not a Wallet database foreign key and must not be the credential `jti`, the holder's device key (`cnf.jwk`) or its thumbprint, or the Status List index. |
 | `host_subject_ref` | — | Optional external reference for the host; it is not a Wallet database foreign key. |
 | `opened_by_device_id` | FK → VerifierDevice | Verifier device that opened the visit. |
 | `opened_by_session_id` | FK → StaffSession | Authenticated staff session that opened the visit; its membership identifies the person, role, and amenity. |
@@ -117,7 +117,7 @@ Stores an individual QR scan or entry/exit verification event, including rejecte
 | `qr_type` | — | QR or presentation format that was scanned. |
 | `verification_result` | — | Outcome of verification, such as accepted or rejected. |
 | `failure_reason` | — | Reason for rejection, if applicable. |
-| `claim_summary_json` | — | Optional minimal summary of verified claims relevant to the decision. |
+| `claim_summary_json` | — | Optional minimal summary of verified claims relevant to the decision. It must not contain the credential `jti`, the holder's device key (`cnf.jwk`) or its thumbprint, or the Status List index, so scan logs cannot be used to link a holder's presentations. |
 | `occurred_at` | — | Time the event occurred on the verifier device. |
 | `synced_at` | — | Time the event reached the backend, if synchronized. |
 
@@ -147,7 +147,7 @@ Stores a signed Status List snapshot cached by a verifier device for credential 
 | `version` | — | Version of the cached list. |
 | `compressed_bitstring` | — | Compressed status bits used to check credential indexes. |
 | `token_digest` | — | Digest identifying or validating the cached Status List token. |
-| `issued_at` | — | Time the issuer created this list version. |
+| `issued_at` | — | Time the issuer signed this list version (the token's `iat`); the verifier treats the list as stale more than 24 hours after this time. |
 | `ttl_seconds` | — | Cache lifetime advertised for this list version. |
 | `synced_at` | — | Time this snapshot was fetched and validated by the verifier. |
 

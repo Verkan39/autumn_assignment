@@ -50,16 +50,20 @@ Stores issuer and lifecycle metadata for a credential held by a person and bound
 
 ## IssuerSigningKey
 
-Tracks issuer signing keys and their publication and retirement lifecycle. The signing algorithm is configured globally, so it is not stored per key.
+Tracks issuer signing keys and their publication and retirement lifecycle. The signing algorithm is configured globally (ES256), so it is not stored per key. Only public key material is stored; the private key stays in AWS KMS in production or in a local key file outside the repository during development.
 
 | Field | Key | Description |
 |---|---|---|
-| `kid` | PK | Key identifier referenced by credentials and verifier key sets. |
-| `kms_key_ref` | — | KMS reference for the protected private signing key; private key material is not stored here. |
-| `public_jwk` | — | Public key verifiers use to check issuer signatures. |
-| `state` | — | Key lifecycle state, such as staged, active, or retired. |
-| `published_at` | — | Time the public key was published for verifiers. |
+| `kid` | PK | Key identifier referenced by credentials and verifier key sets. It is the RFC 7638 thumbprint of `public_jwk`, checked whenever the row is saved. |
+| `backend` | — | Where the private key lives: `kms` (production) or `local` (development key file). |
+| `key_ref` | — | The KMS key ARN, or the development key's file name inside the configured key directory. Never private key material. |
+| `public_jwk` | — | Public key verifiers use to check issuer signatures; exactly `kty`, `crv`, `x`, and `y`. |
+| `state` | — | `staged` (published in JWKS, not yet signing), `active` (signs new credentials and Status Lists), `retiring` (no longer signs, still published until its credentials expire), `retired` (unpublished), or `compromised` (unpublished immediately). |
+| `created_at` | — | Time the key was registered. A key is staged on registration, so this is also when its public key first appears in JWKS. |
+| `activated_at` | — | Time the key became active, if it has. |
 | `retired_at` | — | Time the key was retired, if applicable. |
+
+The database allows at most one `active` key (a partial unique index on `state`).
 
 ## StatusList
 
@@ -73,7 +77,7 @@ Represents a published credential revocation list.
 | `version` | — | Monotonically increasing list version. |
 | `compressed_bitstring` | — | Signed list of status bits; each credential has a slot, with `0` for not revoked and `1` for revoked. |
 | `token_digest` | — | Digest used to identify or check the published status-list token. |
-| `issued_at` | — | Time this status-list version was issued. |
+| `issued_at` | — | Time this status-list version was signed (the token's `iat`). Verifiers reject a list more than 24 hours after this time, so the issuer re-signs at least hourly. |
 | `ttl_seconds` | — | Cache lifetime advertised for this list version. |
 
 ## CredentialRevocation
@@ -99,4 +103,4 @@ OAuth access and refresh tokens are app-managed session state, stored securely o
 
 ## Holder-key proof and replacement
 
-To confirm that the active holder key is still available, the backend sends the wallet a short-lived, one-time challenge bound to the person and the verification purpose. The wallet signs it with the enrolled private key, and the backend verifies the signature against the active `HolderKeyEnrollment.public_jwk`. If a public key is presented for comparison, the backend computes its JWK thumbprint on demand and compares it with a thumbprint computed from the stored JWK; no thumbprint column is stored. A missing key or a different key starts a verified device-replacement flow; it must not silently replace the active key. The challenge is temporary protocol state, so this ERD does not model it as a durable table.
+To confirm that the active holder key is still available, the backend sends the wallet a short-lived, one-time challenge bound to the person and the verification purpose. The wallet signs it with the enrolled private key, and the backend verifies the signature against the active `HolderKeyEnrollment.public_jwk`. If a public key is presented for comparison, the backend computes its RFC 7638 SHA-256 JWK thumbprint on demand and compares it with a thumbprint computed from the stored JWK (`credential_core` provides the same computation as `jwkThumbprint`); no thumbprint column is stored. A missing key or a different key starts a verified device-replacement flow; it must not silently replace the active key. The challenge is temporary protocol state, so this ERD does not model it as a durable table.
