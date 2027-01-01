@@ -110,6 +110,16 @@ Even 100,000 people under the same worst-case assumptions (100,000 × 3 × 2 + 1
 
 So verifiers download a few kilobytes and hold 128 KB in memory once it is decompressed. The longer list also improves privacy: random indexes spread over a million slots reveal nothing about how many credentials exist or in what order they were issued.
 
+#### Publishing
+
+The issuer serves the latest signed token at the list's URI (`GET /status/<id>`, media type `application/statuslist+jwt`, `Cache-Control: public, max-age=300`, with an `ETag`). It signs a new version:
+
+- about 10 seconds after any revocation commits (revocations in a burst are published together),
+- at least every hour, even when nothing changed, so `iat` stays recent,
+- immediately when a new list is created, so its URI works before any credential pointing at it reaches a gate.
+
+If signing fails (for example no active signing key), the previous version keeps being served; the issuer's health check reports the list as stale once its newest signature is two hours old, leaving about 22 hours to fix it before verifiers fail closed.
+
 **Safety nets.** The issuer logs a warning above 50% fill, and the admin shows each list's fill level. If a list ever passed 80% fill (which these figures show should not happen), the issuer would start a second list with its own URI and verifiers would cache both. The database enforces that no two credentials hold the same slot at the same time.
 
 ## 2. Presentation format
@@ -138,14 +148,17 @@ Whatever the holder selects, every presentation also reveals the issuer-signed m
 
 ## 3. Verification order
 
-Digi Pravesh 2.0 will apply the assignment's checks in this order:
+Digi Pravesh 2.0 applies the assignment's checks in exactly this order, and reports the first one that fails:
 
-1. Verify the issuer signature using the credential's `kid` and a trusted cached JWKS.
+1. Verify the issuer signature using the credential's `kid` and a trusted cached JWKS (`typ` must be `ciw+sd-jwt`, algorithm ES256).
 2. Verify each revealed disclosure against its signed digest.
 3. Verify the holder Key Binding JWT using the public key in `cnf.jwk` and verify `sd_hash`.
-4. Check audience, proof freshness, and credential expiry.
-5. Check the credential's status index against a valid signed, cached Token Status List. The list must have been signed by the issuer no more than 24 hours ago (its `iat`) and downloaded no more than 24 hours ago; otherwise the result is stale revocation data.
-6. Apply the amenity policy and continue to the appropriate entry or visitor flow.
+4. Check the proof's audience and freshness (at most 30 seconds old, up to 30 seconds of future clock skew).
+5. Check the credential's validity period: not issued more than 30 seconds in the future (a small allowance for gate clocks running behind), and not expired.
+6. Check the credential's status index against a valid signed, cached Token Status List. The list must have been signed by the issuer no more than 24 hours ago (its `iat`) and downloaded no more than 24 hours ago; otherwise the result is stale revocation data. The verifier refuses to decompress a list beyond 2 MiB (16,777,216 slots, 16 times the issuer's list size), so a corrupted or hostile list cannot exhaust the gate phone's memory.
+7. Apply the amenity policy and continue to the appropriate entry or visitor flow.
+
+Because the order is fixed, a presentation that is both tampered with and expired is reported as tampered. When verification succeeds, `credential_core`'s `verifyPresentation` returns the verified disclosed claims (only those the holder revealed), the credential type when the claims identify it, and the credential's metadata, which the gate uses for its result screen, photo check, and amenity policy.
 
 ## 4. Test vectors
 
